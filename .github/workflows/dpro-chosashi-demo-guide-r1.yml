@@ -1,0 +1,65 @@
+name: DPRO CHOSASHI R1 public guide
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-chosashi-demo-guide-r1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dpro-chosashi-demo-guide-r1.yml
+  cancel-in-progress: false
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Patch CHOSASHI only and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import subprocess,re,json
+          from urllib.request import urlopen,Request
+          ROOT='https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/'
+          DEMO=ROOT+'owner-demo.html'
+          VIEWS=[('dashboard','事務所PC管理'),('calendar','業務カレンダー'),('reception','電話・来所受付'),('cases','案件一覧・進捗'),('boundary','境界立会い・署名'),('documents','必要書類・提出資料'),('tasks','タスク・期限管理'),('search','依頼者・物件検索'),('field','現場スタッフ・iPad'),('member','お客様マイページ'),('communications','連絡記録'),('settings','事務所設定'),('system','SYSTEM CHECK'),('guide','操作ガイド')]
+          def guard(path,sha):
+              assert subprocess.check_output(['git','hash-object',path],text=True).strip()==sha, 'Target source changed; stop: '+path
+          def one(s,a,b):
+              assert s.count(a)==1,(a[:80],s.count(a))
+              return s.replace(a,b)
+          def verify_demo():
+              with urlopen(Request(DEMO+'?v=chosashi-r1',headers={'Cache-Control':'no-cache'}),timeout=30) as r:
+                  assert r.status==200
+                  s=r.read().decode()
+              assert 'DPRO CHOSASHI' in s and "connect-src 'none'" in s and '1234' in s
+              for k,_ in VIEWS: assert re.search(r'\b'+k+r':',s),k
+              print('PASS public isolated DEMO HTML and 14 route keys')
+          p=Path('demo-guide.html');guard(str(p),'748c492011e0c6f56abaf67de00f7a0dfbd2eba9');s=p.read_text();a=s.index('const CONFIG = ')+len('const CONFIG = ');b=s.index('};',a)+1;c=json.loads(s[a:b]);verify_demo()
+          c['heroCopy']='境界・測量・表示登記の相談から、案件・物件・現場・書類・進捗まで、架空データ専用の公開操作DEMOで確認できます。'
+          c['primaryDemoUrl']=DEMO
+          c['notice']='管理コード1234。架空データ専用・本番APIやLINE送信には接続しません。実在する個人情報を入力しないでください。再読み込み・ログアウトで初期化されます。役割別の本番認証や全機能を再現するものではありません。'
+          c['screenIntro']='体験したい業務を選んでください。各画面は独立した模擬操作DEMOです。'
+          c['quickInfo'][2]['text']='管理コード1234／個人メール登録不要'
+          for x,k in zip(c['screens'],['reception','dashboard','field','member']):
+              x['url']=DEMO+'?screen='+k;x['note']='管理コード1234。架空データの模擬操作です。'
+          for k,t in VIEWS:
+              if k in ['reception','dashboard','field','member']:continue
+              c['screens'].append({'step':f"{len(c['screens'])+1:02} / OPERATION DEMO",'title':t,'description':t+'の操作体験。','tags':['架空データ','操作DEMO'],'note':'管理コード1234。本番APIへの通信なし。','url':DEMO+'?screen='+k,'cta':'体験する','officialUrl':c['officialUrl']})
+          s=s[:a]+json.dumps(c,ensure_ascii=False,indent=2)+s[b:];assert ROOT+'index.html?demo=1' not in s and len(c['screens'])==14;p.write_text(s)
+          print('PASS guide config only / 14 role and workflow links')
+          PYCODE
+          git diff --check
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- demo-guide.html
+          git diff --cached --quiet && exit 0
+          git commit -m "CHOSASHI R1: isolated public demo links"
+          git push origin HEAD:main
