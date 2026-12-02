@@ -91,11 +91,11 @@ a{color:inherit}.page{width:min(1140px,calc(100% - 24px));margin:0 auto;padding:
 const CONFIG = {
   "systemName": "DPRO 土地家屋調査士 LINE",
   "pageTitle": "DPRO 土地家屋調査士 LINE｜公開操作デモ・画面一覧",
-  "heroCopy": "境界・測量・表示登記の相談から、案件／物件の管理、現地調査・写真報告、依頼者の必要書類・進捗確認までを4画面で追えます。",
+  "heroCopy": "境界・測量・表示登記の相談から、案件・物件・現場・書類・進捗まで、架空データ専用の公開操作DEMOで確認できます。",
   "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html",
-  "primaryDemoUrl": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/index.html?demo=1",
-  "notice": "公開デモでは実在する氏名・電話・所在地・不動産所有者・隣接地所有者の情報を入力せず、現場写真にも顔・車両番号・個人情報を写さないでください。必ず架空の内容を使用してください。",
-  "screenIntro": "最初に01を確認し、その後おすすめ順に進むと、実際の利用者側と事業所側の流れを短時間で確認できます。",
+  "primaryDemoUrl": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html",
+  "notice": "管理コード1234。架空データ専用・本番APIやLINE送信には接続しません。実在する個人情報を入力しないでください。再読み込み・ログアウトで初期化されます。役割別の本番認証や全機能を再現するものではありません。",
+  "screenIntro": "体験したい業務を選んでください。各画面は独立した模擬操作DEMOです。",
   "journeyIntro": "この順番で確認すると、相談受付から案件・現場・書類・期限管理までのつながりを確認できます。",
   "adminCode": "1234",
   "quickInfo": [
@@ -109,7 +109,7 @@ const CONFIG = {
     },
     {
       "label": "DEMO INFO",
-      "text": "管理・現場系は demo=1／管理コード1234"
+      "text": "管理コード1234／個人メール登録不要"
     }
   ],
   "screens": [
@@ -122,8 +122,8 @@ const CONFIG = {
         "測量相談",
         "表示登記"
       ],
-      "note": "最初にここから確認します。実在する土地・建物の所在地は入力しません。",
-      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/index.html?demo=1",
+      "note": "管理コード1234。架空データの模擬操作です。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=reception",
       "cta": "相談受付を体験",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
     },
@@ -136,8 +136,8 @@ const CONFIG = {
         "予定管理",
         "境界立会い"
       ],
-      "note": "デモ管理コード1234。案件詳細から現場・必要書類・連絡記録へつながります。",
-      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner.html?demo=1",
+      "note": "管理コード1234。架空データの模擬操作です。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=dashboard",
       "cta": "案件管理を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
     },
@@ -150,8 +150,8 @@ const CONFIG = {
         "写真報告",
         "境界立会い"
       ],
-      "note": "デモ管理コード1234。写真は公開可否を確認し、実在人物・車両番号等を含めません。",
-      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/staff.html?demo=1",
+      "note": "管理コード1234。架空データの模擬操作です。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=field",
       "cta": "現場画面を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
     },
@@ -164,9 +164,139 @@ const CONFIG = {
         "進捗",
         "予定"
       ],
-      "note": "現場後に依頼者へ何が共有されるかを確認する画面です。",
-      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/member.html?demo=1",
+      "note": "管理コード1234。架空データの模擬操作です。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=member",
       "cta": "依頼者画面を開く",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "05 / OPERATION DEMO",
+      "title": "業務カレンダー",
+      "description": "業務カレンダーの操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=calendar",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "06 / OPERATION DEMO",
+      "title": "案件一覧・進捗",
+      "description": "案件一覧・進捗の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=cases",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "07 / OPERATION DEMO",
+      "title": "境界立会い・署名",
+      "description": "境界立会い・署名の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=boundary",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "08 / OPERATION DEMO",
+      "title": "必要書類・提出資料",
+      "description": "必要書類・提出資料の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=documents",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "09 / OPERATION DEMO",
+      "title": "タスク・期限管理",
+      "description": "タスク・期限管理の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=tasks",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "10 / OPERATION DEMO",
+      "title": "依頼者・物件検索",
+      "description": "依頼者・物件検索の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=search",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "11 / OPERATION DEMO",
+      "title": "連絡記録",
+      "description": "連絡記録の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=communications",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "12 / OPERATION DEMO",
+      "title": "事務所設定",
+      "description": "事務所設定の操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=settings",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "13 / OPERATION DEMO",
+      "title": "SYSTEM CHECK",
+      "description": "SYSTEM CHECKの操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=system",
+      "cta": "体験する",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
+    },
+    {
+      "step": "14 / OPERATION DEMO",
+      "title": "操作ガイド",
+      "description": "操作ガイドの操作体験。",
+      "tags": [
+        "架空データ",
+        "操作DEMO"
+      ],
+      "note": "管理コード1234。本番APIへの通信なし。",
+      "url": "https://dpromstk2000-lab.github.io/dpro-chosashi-line-liff/owner-demo.html?screen=guide",
+      "cta": "体験する",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/systems/chosashi.html"
     }
   ],
