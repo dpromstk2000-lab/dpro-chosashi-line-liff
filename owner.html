@@ -107,6 +107,7 @@
     @media(max-width:480px){.metric-grid{grid-template-columns:1fr}.top-actions .btn-secondary{display:none}.admin-code-row{grid-template-columns:1fr}.list-top{flex-direction:column}}
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
   </style>
+<link rel="stylesheet" href="chosashi-ui-r1.css">
 </head>
 <body>
   <div class="login-screen" id="loginScreen">
@@ -136,7 +137,7 @@
         <button class="nav-button" data-page="search"><span class="nav-icon">検</span>依頼者・物件検索</button>
         <button class="nav-button" data-page="system"><span class="nav-icon">診</span>システム確認</button>
       </nav>
-      <div class="side-footer">30分単位／過去日時防止／スタッフ重複防止／電話番号正規化</div>
+      <button class="nav-button" data-page="settings">事務所設定</button><a class="chosashi-guide" href="guide-center.html" target="_blank" rel="noopener">操作ガイド</a><div class="side-footer">30分単位／過去日時防止／スタッフ重複防止／電話番号正規化</div>
     </aside>
 
     <div class="main-wrap">
@@ -146,7 +147,7 @@
           <div class="top-title"><h1 id="topPageTitle">ダッシュボード</h1><p id="topPageSubtitle">今日の業務と優先対応を確認します</p></div>
         </div>
         <div class="top-actions">
-          <span class="admin-chip" id="officeChip">接続確認中</span>
+          <button class="btn btn-secondary btn-small" id="r1Back" data-open-page="dashboard" hidden>ダッシュボードへ戻る</button><span class="admin-chip" id="officeChip">接続確認中</span>
           <button class="btn btn-secondary btn-small" id="reloadButton" type="button">再読込</button>
           <button class="btn btn-danger btn-small" id="logoutButton" type="button">管理コード削除</button>
         </div>
@@ -212,12 +213,12 @@
           </section>
         </section>
 
-        <section class="page" data-page-panel="schedule">
+        <section class="page" data-page-panel="schedule"><section class="panel" id="r1Calendar"></section>
           <div class="page-head"><div><h2>予定管理</h2><p>相談・現地調査・境界立会いを30分単位で管理します。</p></div><button class="btn btn-primary" id="openAppointmentModal" type="button">予定を追加</button></div>
-          <section class="panel"><div class="filters"><div class="filter"><label for="scheduleFrom">開始日</label><input id="scheduleFrom" type="date"></div><div class="filter"><label for="scheduleTo">終了日</label><input id="scheduleTo" type="date"></div><button class="btn btn-primary" id="scheduleSearchButton" type="button">表示</button></div><div class="table-wrap"><table><thead><tr><th>日時</th><th>種別・予定名</th><th>案件・依頼者</th><th>担当</th><th>場所</th><th>状態</th></tr></thead><tbody id="scheduleTableBody"></tbody></table></div></section>
+          <section class="panel"><div class="filters"><div class="filter"><label for="scheduleFrom">開始日</label><input id="scheduleFrom" type="date"></div><div class="filter"><label for="scheduleTo">終了日（この日を含まない）</label><input id="scheduleTo" type="date"></div><button class="btn btn-primary" id="scheduleSearchButton" type="button">表示</button></div><div class="table-wrap"><table><thead><tr><th>日時</th><th>種別・予定名</th><th>案件・依頼者</th><th>担当</th><th>場所</th><th>状態</th></tr></thead><tbody id="scheduleTableBody"></tbody></table></div></section>
         </section>
 
-        <section class="page" data-page-panel="tasks">
+        <section class="page" data-page-panel="settings"><div class="page-head"><div><h2>事務所設定</h2><p>登録済みの事務所情報・営業時間・休業日・スタッフを確認します。契約時の設定変更は管理窓口で行います。</p></div></div><section class="panel" id="r1Office">未取得</section></section><section class="page" data-page-panel="tasks">
           <div class="page-head"><div><h2>今日やること</h2><p>期限、優先度、担当者を確認し、完了状態へ更新します。</p></div><button class="btn btn-primary" id="openTaskModal" type="button">タスクを追加</button></div>
           <section class="panel"><div class="filters"><div class="filter"><label for="taskStatusFilter">状態</label><select id="taskStatusFilter"><option value="open">未完了</option><option value="">すべて</option><option value="completed">完了</option></select></div><button class="btn btn-primary" id="taskSearchButton" type="button">表示</button></div><div class="table-wrap"><table><thead><tr><th>期限</th><th>タスク</th><th>案件</th><th>担当</th><th>優先度</th><th>状態・操作</th></tr></thead><tbody id="taskTableBody"></tbody></table></div></section>
         </section>
@@ -315,7 +316,7 @@
       adminCode:"",office:null,dashboard:null,staff:[],cases:[],appointments:[],tasks:[],documents:[],
       currentCase:null,selectedReceptionClient:null,currentPage:"dashboard",demo:params.get("demo")==="1"
     };
-    const PAGE_META={
+    const PAGE_META={settings:["事務所設定","登録済みの事務所情報を確認します"],
       dashboard:["ダッシュボード","今日の業務と優先対応を確認します"],reception:["電話・来所受付","既存依頼者を確認して案件を登録します"],
       cases:["案件一覧","進捗、担当者、物件から案件を確認します"],schedule:["予定管理","30分単位の予定と重複を管理します"],
       tasks:["今日やること","期限と優先度から作業を確認します"],documents:["必要書類確認","提出資料を確認・差戻しします"],
@@ -356,6 +357,7 @@
     }
 
     function bind(){
+      r1Bind();
       $("loginButton").addEventListener("click",login);
       $("adminCodeInput").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
       $("clearAdminCode").addEventListener("click",clearAdminCode);
@@ -429,7 +431,7 @@
     }
 
     function openPage(page,load=true){
-      state.currentPage=page;qsa(".nav-button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+      $("r1Back").hidden=page==="dashboard";state.currentPage=page;qsa(".nav-button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
       qsa("[data-page-panel]").forEach(p=>p.classList.toggle("active",p.dataset.pagePanel===page));
       const meta=PAGE_META[page];$("topPageTitle").textContent=meta[0];$("topPageSubtitle").textContent=meta[1];$("sidebar").classList.remove("open");
       if(load)loadPage(page);
@@ -438,9 +440,10 @@
     async function loadPage(page,force=false){
       if(page==="dashboard"){await loadDashboard()}
       else if(page==="cases"){await loadCases()}
-      else if(page==="schedule"){await loadSchedule()}
+      else if(page==="schedule"){r1Fetch()}
       else if(page==="tasks"){await loadTasks()}
       else if(page==="documents"){await loadDocuments()}
+      else if(page==="settings"){await r1Office()}
     }
 
     async function loadDashboard(){
@@ -601,9 +604,21 @@
     }
 
     async function loadSchedule(){
+      const seq=++r1Seq;
       showLoading("予定を読み込んでいます");
-      try{const d=await api("/api/admin/appointments",{query:{from:$("scheduleFrom").value,to:$("scheduleTo").value}});state.appointments=d.appointments||[];renderScheduleTable()}catch(e){toast(e.message,true)}finally{hideLoading()}
+      try{const d=await api("/api/admin/appointments",{query:{from:$("scheduleFrom").value,to:$("scheduleTo").value}});if(seq!==r1Seq)return;state.appointments=d.appointments||[];renderScheduleTable();r1Render(state.appointments,state.appointments.length<500)}catch(e){if(seq===r1Seq){r1Render([],false);toast(e.message,true)}}finally{if(seq===r1Seq)hideLoading()}
     }
+    let r1Mode="month",r1Day="",r1Seq=0;
+    function r1Range(){const d=r1Day||jstDate();let from=d,to=d;if(r1Mode==="month"){from=d.slice(0,7)+"-01";to=new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).toISOString().slice(0,10)}else if(r1Mode==="week"){from=addDays(d,-((new Date(d+"T12:00:00+09:00").getUTCDay()+6)%7));to=addDays(from,6)}return [from,to]}
+    function r1Fetch(){const [a,b]=r1Range();$("scheduleFrom").value=a;$("scheduleTo").value=addDays(b,1);r1Render([],null);loadSchedule()}
+    function r1Bind(){
+      const targets=[["metricOpenCases","cases"],["metricTodayAppointments","schedule"],["metricOpenTasks","tasks"],["metricPendingDocuments","documents"]];
+      targets.forEach(([id,page])=>{const x=$(id).parentElement;x.setAttribute("role","button");x.tabIndex=0;const go=()=>{if(page==="schedule"){r1Day=jstDate();r1Mode="day";openPage(page,false);r1Fetch()}else openPage(page)};x.addEventListener("click",go);x.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}})});
+      $("r1Calendar").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.mode){r1Mode=b.dataset.mode}else if(b.dataset.date){r1Day=b.dataset.date;r1Mode="day"}else if(b.dataset.move){r1Day=r1Day||jstDate();let n=Number(b.dataset.move);if(r1Mode==="month"){let d=new Date(r1Day.slice(0,7)+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+n);r1Day=d.toISOString().slice(0,10)}else r1Day=addDays(r1Day,n*(r1Mode==="week"?7:1))}else if(b.dataset.today){r1Day=jstDate()}else return;r1Fetch()});
+      r1Render([],null);
+    }
+    function r1Render(items,ok){const [from,to]=r1Range(), actualFrom=$("scheduleFrom").value,actualTo=$("scheduleTo").value;let html='<div class="r1calbar"><strong>業務カレンダー</strong><button data-move="-1" class="btn btn-secondary btn-small">前</button><button data-today="1" class="btn btn-secondary btn-small">今日</button><button data-move="1" class="btn btn-secondary btn-small">次</button>'+[["month","月"],["week","週"],["day","日"]].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${r1Mode===k}" class="btn btn-secondary btn-small">${l}</button>`).join("")+'</div><p>'+from+' ～ '+to+'</p>';html+='<div class="r1calgrid '+(r1Mode==="day"?"r1day":"")+'">';for(let d=from;d<=to;d=addDays(d,1)){const known=ok===true&&actualFrom&&actualTo&&d>=actualFrom&&d<actualTo;const n=items.filter(a=>a.start_at&&jstDate(new Date(a.start_at))===d).length;html+=`<button class="r1calcell" data-date="${d}"><b>${d.slice(5)}</b><span>${known?n+"件":ok===false?"取得失敗":"未取得"}</span></button>`}$("r1Calendar").innerHTML=html+"</div><small>日付を押すと当日の予定一覧を表示します。件数は取得した予定の件数です。</small>"}
+    async function r1Office(){const el=$("r1Office");el.textContent="読み込み中";try{const d=await api("/api/public/config");const o=d.office||{};const fields=[["事務所名",o.office_name],["所在地",o.address],["電話番号",o.phone],["予約単位",o.default_slot_minutes?o.default_slot_minutes+"分":null],["営業時間",JSON.stringify(o.business_hours??null)],["休業日",JSON.stringify(o.closed_dates??null)]];el.innerHTML=fields.map(([k,v])=>`<p><b>${esc(k)}</b>：${esc(v??"未設定")}</p>`).join("")+"<h3>スタッフ</h3>"+(d.staff||[]).map(x=>`<p>${esc(x.name)}／${esc(x.role)}</p>`).join("");}catch(e){el.textContent="取得できませんでした："+e.message}}
     function renderScheduleTable(){
       const body=$("scheduleTableBody");body.replaceChildren();
       if(!state.appointments.length){body.innerHTML='<tr><td colspan="6"><div class="empty">予定はありません。</div></td></tr>';return}
