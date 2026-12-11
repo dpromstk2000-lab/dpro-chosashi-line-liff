@@ -142,6 +142,7 @@
     }
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
   </style>
+<link rel="stylesheet" href="r13c-support.css">
 </head>
 <body>
   <div class="topbar">案件の進捗・必要書類・予定を、安全なマイページで確認できます</div>
@@ -247,7 +248,7 @@
     </section>
   </main>
 
-  <footer class="footer"><strong id="footerOffice">DPRO土地家屋調査士事務所</strong><br><span id="footerContact">―</span></footer>
+  <footer class="footer"><strong id="footerOffice">DPRO土地家屋調査士事務所</strong><br><span id="footerContact">―</span><div style="margin-top:12px"><button type="button" class="r13-entry" data-r13-role="member">操作サポート</button></div></footer>
   <div class="loading" id="loading" hidden><div class="loading-card"><div class="spinner"></div><strong id="loadingText">読み込んでいます</strong></div></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="demo-badge" id="demoBadge" hidden>デモ画面</div>
@@ -547,5 +548,6 @@
     function showLoading(t){$("loadingText").textContent=t;$("loading").hidden=false}function hideLoading(){$("loading").hidden=true}
     let timer;function toast(m,e=false){clearTimeout(timer);const x=$("toast");x.textContent=m;x.classList.toggle("error",e);x.classList.add("show");timer=setTimeout(()=>x.classList.remove("show"),3500)}
   </script>
+<script src="r13c-support.js"></script>
 </body>
 </html>

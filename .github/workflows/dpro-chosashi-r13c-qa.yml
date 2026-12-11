@@ -1,0 +1,104 @@
+name: DPRO CHOSASHI R13C isolated browser QA
+on:
+  push:
+    branches: [chosashi-r13c-qa, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser and fonts
+        run: |
+          python -m pip install playwright pymupdf beautifulsoup4
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Run isolated QA (no live API)
+        run: |
+          cat > /tmp/chosashi_r13c_qa.py <<'PYQA'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          import threading,os,json,traceback,fitz
+          p=Path.cwd(); os.chdir(p)
+          class H(SimpleHTTPRequestHandler):
+           def log_message(self,*a):pass
+          srv=ThreadingHTTPServer(('127.0.0.1',0),H);threading.Thread(target=srv.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{srv.server_port}/'; out=p/'r13c-qa-evidence';out.mkdir(exist_ok=True);results=[]
+          def test(name,fn):
+           try:fn();results.append([name,'PASS']);print('PASS',name,flush=True)
+           except Exception as e:results.append([name,'FAIL',str(e)]);print('FAIL',name,str(e)[:500],flush=True)
+          with sync_playwright() as pw:
+           b=pw.chromium.launch(args=['--no-sandbox']);ctx=b.new_context(viewport={'width':1440,'height':900});blocked=[];errors=[]
+           ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else (blocked.append((r.request.method,r.request.url.split('?')[0])),r.abort()))
+           ctx.on('page',lambda page:page.on('pageerror',lambda e:errors.append(str(e))))
+           page=ctx.new_page();page.set_default_timeout(2500)
+           def with_close(q):
+            with q.expect_event('close',timeout=4000):q.locator('#closeTab').click()
+           def login(w):
+            page.set_viewport_size({'width':w,'height':900 if w>=768 else 720});page.goto(base+'owner-demo.html');page.locator('#code').fill('1234');page.locator('#login button').click();assert page.locator('#app').is_visible()
+           for w in [1440,768,390,320]:
+            def demo(w=w):
+             login(w);ent=page.locator('.r13-entry');assert ent.count()==1;page.locator('[data-go="reception"]').first.click();page.locator('[name="client"]').fill('架空入力保持');ent.click();d=page.locator('dialog[open]');assert d.is_visible();assert d.locator('.r13-card').count()==3;cols=d.locator('.r13-cards').evaluate('(e)=>getComputedStyle(e).gridTemplateColumns.split(" ").length');assert cols==(1 if w<=650 else 3),cols;page.screenshot(path=str(out/f'popup-{w}.png'));page.keyboard.press('Escape');assert page.locator('[name="client"]').input_value()=='架空入力保持';assert page.locator('.r13-entry').evaluate('e=>document.activeElement===e');
+             for cls,name in [('blue','guide-center'),('yellow','print-manual')]:
+              ent.click();
+              with page.expect_popup() as pop:page.locator('.r13-'+cls).click()
+              q=pop.value;q.wait_for_load_state();assert name in q.url;assert q.locator('#roles [aria-pressed=true]').inner_text().startswith('管理者PC');with_close(q);assert page.locator('[name="client"]').input_value()=='架空入力保持'
+             ent.click();page.locator('.r13-green').click();c=page.locator('.r13-tour');assert c.is_visible();
+             for i in range(13):
+              assert c.locator('.tc-title').inner_text().startswith(f'{i+1}/13');r=page.locator('.r13-highlight').bounding_box();v=c.bounding_box();assert r and v;assert v['x']>=0 and v['y']>=0 and v['x']+v['width']<=w+1 and v['y']+v['height']<=page.viewport_size['height']+1,(r,v);inter=max(0,min(r['x']+r['width'],v['x']+v['width'])-max(r['x'],v['x']))*max(0,min(r['y']+r['height'],v['y']+v['height'])-max(r['y'],v['y']));assert inter<1,(i,r,v,inter);c.locator('.tc-next').click()
+             assert not c.is_visible();assert page.locator('[name="client"]').input_value()=='架空入力保持'
+            test(f'DEMO popup / tabs / 13 steps / restore {w}px',demo)
+          
+           for w in [390,320]:
+            def touch(w=w):
+             c2=b.new_context(viewport={'width':w,'height':720},has_touch=True,is_mobile=True);c2.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());q=c2.new_page();q.goto(base+'owner-demo.html');q.locator('#code').fill('1234');q.locator('#login button').click();q.locator('.r13-entry').click();q.locator('.r13-green').click();card=q.locator('.r13-tour');box=card.bounding_box();handle=card.locator('header span').bounding_box();cdp=c2.new_cdp_session(q);x=handle['x']+8;y=handle['y']+8
+             def drag(dy):
+              h=card.locator('header span').bounding_box();x=h['x']+8;y=h['y']+8
+              cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+              for f in [0.5,1]:cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y+dy*f}]})
+              cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});q.wait_for_timeout(100)
+              a=card.bounding_box();r=q.locator('.r13-highlight').bounding_box();assert a and r
+              assert a['x']>=0 and a['y']>=0 and a['x']+a['width']<=w+1 and a['y']+a['height']<=721,(a,r)
+              inter=max(0,min(a['x']+a['width'],r['x']+r['width'])-max(a['x'],r['x']))*max(0,min(a['y']+a['height'],r['y']+r['height'])-max(a['y'],r['y']));assert inter<1,(a,r,inter)
+              return a
+             # A downward drag from the initial placement must not cover the highlighted heading.
+             guarded=drag(70)
+             # Test actual movement into available space, then reverse direction within that space.
+             moved=drag(-70);assert moved['y']<guarded['y']-45,(guarded,moved)
+             returned=drag(35);assert returned['y']>moved['y']+20,(moved,returned)
+             card.locator('.tc-close').click();assert not card.is_visible();c2.close()
+            test(f'actual touch drag {w}px',touch)
+           for role in ['owner','staff','ipad','member','customer']:
+            def manuals(role=role):
+             page.set_viewport_size({'width':390,'height':780});page.goto(base+'guide-center.html?role='+role);assert page.locator('#roles [aria-pressed=true]').count()==1;count=page.locator('#mobile option').count();assert count>0
+             for i in range(count):page.locator('#mobile').select_option(str(i));assert page.locator('#content h2').inner_text()==page.locator('#mobile option:checked').inner_text()
+             page.goto(base+'print-manual.html?role='+role);page.evaluate('()=>{window.__calls=0;window.print=()=>window.__calls++}');
+             for typ in ['quick','detail']:
+              page.locator('#'+typ).click();page.locator('#printBtn').click();pdf=out/f'{role}-{typ}.pdf';page.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);doc=fitz.open(pdf);assert len(doc)>=1;assert typ!='quick' or len(doc)==1,(role,len(doc));assert all(abs(pg.rect.width-595.28)<2 and abs(pg.rect.height-841.89)<2 for pg in doc);assert all(pg.get_text().strip() for pg in doc);assert page.locator('#printbody article').count()==(min(5,count) if typ=='quick' else count)
+             assert page.evaluate('window.__calls')==2
+            test('guide & print '+role,manuals)
+           # check source role entries without requiring auth or network
+           for fn,role in {'owner.html':'owner','staff.html':'staff','owner-ipad.html':'ipad','member.html':'member','index.html':'customer','upload.html':'member','system-check.html':'owner'}.items():
+            def source(fn=fn,role=role):
+             from bs4 import BeautifulSoup
+             h=BeautifulSoup((p/fn).read_text(),'html.parser');assert len(h.select('[data-r13-role]'))==1;assert h.select_one('[data-r13-role]')['data-r13-role']==role;assert h.select_one('script[src="r13c-support.js"]')
+            test('source entry '+fn,source)
+           print('ERRORS',errors,'BLOCKED',len(blocked));(out/'results.json').write_text(json.dumps({'tests':results,'pageErrors':errors,'blocked':blocked,'sha':os.getenv('GITHUB_SHA')},ensure_ascii=False,indent=2));b.close()
+           assert all(r[1]=='PASS' for r in results) and not errors and not blocked, 'R13C QA failed' 
+          PYQA
+          python /tmp/chosashi_r13c_qa.py
+      - name: Save QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chosashi-r13c-qa-${{ github.sha }}
+          path: r13c-qa-evidence/

@@ -688,6 +688,7 @@
       *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
     }
   </style>
+<link rel="stylesheet" href="r13c-support.css">
 </head>
 <body>
   <a class="skip-link" href="#main">入力画面へ移動</a>
@@ -993,7 +994,7 @@
     <p><strong id="footerOfficeName">DPRO土地家屋調査士事務所</strong></p>
     <p id="footerAddress">福岡県糟屋郡志免町</p>
     <p>この受付画面はDPRO 土地家屋調査士 LINEで提供しています。</p>
-  </footer>
+  <div style="margin-top:12px"><button type="button" class="r13-entry" data-r13-role="customer">操作サポート</button></div></footer>
 
   <div class="loading" id="loading" hidden aria-live="assertive">
     <div class="loading-card">
@@ -1734,5 +1735,6 @@
         .replaceAll("'", "&#039;");
     }
   </script>
+<script src="r13c-support.js"></script>
 </body>
 </html>

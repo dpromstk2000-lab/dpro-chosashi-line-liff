@@ -82,6 +82,7 @@
   </style>
   <meta name="dpro-build" content="chosashi-8-r3-demo-result-layout-20260717">
   <!-- CHOSASHI-8-R3 DEMO RESULT LAYOUT FIX 20260717 -->
+<link rel="stylesheet" href="r13c-support.css">
 </head>
 <body>
   <div class="top-note">営業前に、API・DB・非公開Storage・各画面・デモデータを一括検査します</div>
@@ -131,7 +132,7 @@
     <div class="notice">合格条件：重大エラー0件、Workerバージョン一致、30分枠・重複予定正常、電話番号正規化一致、非公開Storage、主要画面ファイルHTTP 200。</div>
   </main>
 
-  <footer class="footer"><strong id="footerOffice">DPRO土地家屋調査士事務所</strong><br>営業前の最終確認結果は画面上でのみ表示し、管理コードは端末へ永続保存しません。</footer>
+  <footer class="footer"><strong id="footerOffice">DPRO土地家屋調査士事務所</strong><br>営業前の最終確認結果は画面上でのみ表示し、管理コードは端末へ永続保存しません。<div style="margin-top:12px"><button type="button" class="r13-entry" data-r13-role="owner">操作サポート</button></div></footer>
 
   <div class="login" id="loginScreen">
     <section class="login-card">
@@ -415,5 +416,6 @@
     function showLoading(t){$("loadingText").textContent=t;$("loading").hidden=false}function hideLoading(){$("loading").hidden=true}
     let timer;function toast(m,e=false){clearTimeout(timer);const x=$("toast");x.textContent=m;x.classList.toggle("error",e);x.classList.add("show");timer=setTimeout(()=>x.classList.remove("show"),3500)}
   </script>
+<script src="r13c-support.js"></script>
 </body>
 </html>
