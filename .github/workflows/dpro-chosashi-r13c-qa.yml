@@ -61,7 +61,21 @@ jobs:
            for w in [390,320]:
             def touch(w=w):
              c2=b.new_context(viewport={'width':w,'height':720},has_touch=True,is_mobile=True);c2.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());q=c2.new_page();q.goto(base+'owner-demo.html');q.locator('#code').fill('1234');q.locator('#login button').click();q.locator('.r13-entry').click();q.locator('.r13-green').click();card=q.locator('.r13-tour');box=card.bounding_box();handle=card.locator('header span').bounding_box();cdp=c2.new_cdp_session(q);x=handle['x']+8;y=handle['y']+8
-             cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y+70}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});q.wait_for_timeout(100);moved=card.bounding_box();assert abs(moved['y']-box['y'])>5,(box,moved);assert moved['y']>=0 and moved['y']+moved['height']<=721;card.locator('.tc-close').click();assert not card.is_visible();c2.close()
+             def drag(dy):
+              h=card.locator('header span').bounding_box();x=h['x']+8;y=h['y']+8
+              cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+              for f in [0.5,1]:cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x,'y':y+dy*f}]})
+              cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]});q.wait_for_timeout(100)
+              a=card.bounding_box();r=q.locator('.r13-highlight').bounding_box();assert a and r
+              assert a['x']>=0 and a['y']>=0 and a['x']+a['width']<=w+1 and a['y']+a['height']<=721,(a,r)
+              inter=max(0,min(a['x']+a['width'],r['x']+r['width'])-max(a['x'],r['x']))*max(0,min(a['y']+a['height'],r['y']+r['height'])-max(a['y'],r['y']));assert inter<1,(a,r,inter)
+              return a
+             # A downward drag from the initial placement must not cover the highlighted heading.
+             guarded=drag(70)
+             # Test actual movement into available space, then reverse direction within that space.
+             moved=drag(-70);assert moved['y']<guarded['y']-45,(guarded,moved)
+             returned=drag(35);assert returned['y']>moved['y']+20,(moved,returned)
+             card.locator('.tc-close').click();assert not card.is_visible();c2.close()
             test(f'actual touch drag {w}px',touch)
            for role in ['owner','staff','ipad','member','customer']:
             def manuals(role=role):
