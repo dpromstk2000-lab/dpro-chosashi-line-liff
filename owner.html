@@ -108,6 +108,7 @@
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
   </style>
 <link rel="stylesheet" href="chosashi-ui-r1.css">
+<link rel="stylesheet" href="r13c-support.css">
 </head>
 <body>
   <div class="login-screen" id="loginScreen">
@@ -137,8 +138,8 @@
         <button class="nav-button" data-page="search"><span class="nav-icon">検</span>依頼者・物件検索</button>
         <button class="nav-button" data-page="system"><span class="nav-icon">診</span>システム確認</button>
       </nav>
-      <button class="nav-button" data-page="settings">事務所設定</button><a class="chosashi-guide" href="guide-center.html" target="_blank" rel="noopener">操作ガイド</a><div class="side-footer">30分単位／過去日時防止／スタッフ重複防止／電話番号正規化</div>
-    </aside>
+      <button class="nav-button" data-page="settings">事務所設定</button><div class="side-footer">30分単位／過去日時防止／スタッフ重複防止／電話番号正規化</div>
+    <button type="button" class="r13-entry" data-r13-role="owner">操作サポート</button></aside>
 
     <div class="main-wrap">
       <header class="topbar">
@@ -745,5 +746,6 @@
     function showLoading(t){$("loadingText").textContent=t;$("loading").hidden=false}function hideLoading(){$("loading").hidden=true}
     let timer;function toast(m,e=false){clearTimeout(timer);const x=$("toast");x.textContent=m;x.classList.toggle("error",e);x.classList.add("show");timer=setTimeout(()=>x.classList.remove("show"),3500)}
   </script>
+<script src="r13c-support.js"></script>
 </body>
 </html>
