@@ -1,4 +1,4 @@
-name: DPRO CHOSASHI proposal isolated capture R1
+name: DPRO CHOSASHI proposal isolated capture R2
 on:
   push:
     branches: [chosashi-proposal-capture-r1-20261216]
@@ -230,14 +230,32 @@ jobs:
           assert not failed and not errors and not server_errors,'Capture incomplete: inspect manifest and valid subset; no full PASS'
           PY_CAPTURE
           "$RUNNER_TEMP/chosashi-capture-venv/bin/python" -m py_compile "$RUNNER_TEMP/chosashi-capture.py"
-          # Do not run capture if network isolation cannot be established.
-          sudo unshare --net -- bash -euc '
-            ip link set lo up
-            test -z "$(ip route show default)"
-            test -z "$(ip -6 route show default)"
-            test "$(ls /sys/class/net | wc -l)" -eq 1
-            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
-          ' _ "$(id -un)" "$HOME" "$RUNNER_TEMP/chosashi-capture-venv/bin/python" "$RUNNER_TEMP/chosashi-capture.py" "$GITHUB_WORKSPACE/source" "$RUNNER_TEMP/chosashi-capture-evidence" 0d2220d55b0df79031c19f6a408f89c03552d0b1 "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$GITHUB_JOB"
+          # R2: keep the same mandatory network namespace; verify the actual
+          # namespace via netlink rather than the pre-mounted host sysfs view.
+          cat > "$RUNNER_TEMP/chosashi-isolate.sh" <<'ISOLATE'
+          set -euo pipefail
+          trap 'echo "ISOLATION STOP at line $LINENO (exit $?)" >&2' ERR
+          host_ns="$1"; shift
+          actual_ns="$(readlink /proc/self/ns/net)"
+          printf 'Parent namespace: %s\nCapture namespace: %s\n' "$host_ns" "$actual_ns"
+          test -n "$host_ns" && test -n "$actual_ns" && test "$host_ns" != "$actual_ns" || { echo 'FAIL: separate namespace not established'; exit 71; }
+          ip link set dev lo up
+          echo 'Namespace interfaces (netlink):'
+          ip -o link show
+          ip -j link show | /usr/bin/python3 -c 'import json,sys; links=json.load(sys.stdin); assert len(links)==1 and links[0]["ifname"]=="lo" and "LOOPBACK" in links[0]["flags"] and "UP" in links[0]["flags"], "FAIL: not loopback only"'
+          echo 'IPv4 routes (all tables):'
+          ip -4 route show table all
+          echo 'IPv6 routes (all tables):'
+          ip -6 route show table all
+          for family in -4 -6; do
+            ip "$family" -j route show table all | /usr/bin/python3 -c 'import json,sys; routes=json.load(sys.stdin); assert all(r.get("dst")!="default" and r.get("dev","lo")=="lo" and not r.get("gateway") and not r.get("nexthops") for r in routes), "FAIL: non-loopback/default route"'
+          done
+          echo 'PASS: independent namespace, loopback only, no external route; starting capture as unprivileged runner'
+          exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
+          ISOLATE
+          # Fail closed if unshare or any check fails. Save diagnostic even on failure.
+          parent_ns="$(readlink /proc/self/ns/net)"
+          sudo unshare --net -- bash "$RUNNER_TEMP/chosashi-isolate.sh" "$parent_ns" "$(id -un)" "$HOME" "$RUNNER_TEMP/chosashi-capture-venv/bin/python" "$RUNNER_TEMP/chosashi-capture.py" "$GITHUB_WORKSPACE/source" "$RUNNER_TEMP/chosashi-capture-evidence" 0d2220d55b0df79031c19f6a408f89c03552d0b1 "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$GITHUB_JOB" 2>&1 | tee "$RUNNER_TEMP/chosashi-capture-evidence/isolation-log.txt"
           test "$(git -C source rev-parse HEAD)" = 0d2220d55b0df79031c19f6a408f89c03552d0b1
           git -C source diff --exit-code
       - name: Upload capture evidence (after namespace exited)
