@@ -1,0 +1,250 @@
+name: DPRO CHOSASHI proposal isolated capture R1
+on:
+  push:
+    branches: [chosashi-proposal-capture-r1-20261216]
+    paths: ['.github/workflows/chosashi-proposal-capture-r1.yml']
+permissions:
+  contents: read
+concurrency:
+  group: chosashi-proposal-capture-r1-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  isolated-capture:
+    if: github.ref == 'refs/heads/chosashi-proposal-capture-r1-20261216' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout fixed source only
+        uses: actions/checkout@v4
+        with:
+          ref: 0d2220d55b0df79031c19f6a408f89c03552d0b1
+          persist-credentials: false
+          path: source
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare dependencies before isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = 0d2220d55b0df79031c19f6a408f89c03552d0b1
+          python -m venv "$RUNNER_TEMP/chosashi-capture-venv"
+          "$RUNNER_TEMP/chosashi-capture-venv/bin/python" -m pip install playwright==1.51.0
+          "$RUNNER_TEMP/chosashi-capture-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk iproute2 util-linux
+          mkdir -p "$RUNNER_TEMP/chosashi-capture-evidence"
+      - name: Capture in loopback-only network namespace (fail closed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/chosashi-capture.py" <<'PY_CAPTURE'
+          import argparse, datetime as dt, hashlib, json, mimetypes, re, threading, traceback
+          from pathlib import Path
+          from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+          from urllib.parse import urlsplit, parse_qs
+          from playwright.sync_api import sync_playwright
+
+          p=argparse.ArgumentParser(); p.add_argument('source'); p.add_argument('out'); p.add_argument('main'); p.add_argument('branch_sha'); p.add_argument('run'); p.add_argument('branch'); p.add_argument('job'); a=p.parse_args()
+          root=Path(a.source).resolve(); out=Path(a.out).resolve(); out.mkdir(parents=True,exist_ok=True)
+          assert a.main=='0d2220d55b0df79031c19f6a408f89c03552d0b1' and a.branch=='chosashi-proposal-capture-r1-20261216'
+          # Nothing outside this source allowlist is served. No original config/credential is served.
+          allow={'owner-demo.html','owner.html','staff.html','owner-ipad.html','index.html','member.html','upload.html','system-check.html','guide-center.html','print-manual.html','field-app.js','r13c-support.js','r13c-guide-data.js','r13c-support.css','chosashi-ui-r1.css','field.css'}
+          for f in ['owner-demo.html','owner.html','staff.html','owner-ipad.html','index.html','member.html','upload.html','field-app.js','system-check.html']:
+              assert (root/f).is_file(),f
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          source_hashes={f:sha((root/f).read_bytes()) for f in sorted(allow) if (root/f).is_file()}
+          now=lambda:dt.datetime.now(dt.timezone.utc).isoformat()
+          today=dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+          iso=lambda delta,h=10:(today+dt.timedelta(days=delta)).isoformat()+f'T{h:02d}:00:00+09:00'
+          D='架空'; office={'office_name':'架空 土地家屋調査士事務所（隔離撮影）','office_code':'capture_fixture','address':'架空市 見本町','phone':'000-000-0000','default_slot_minutes':30,'business_hours':{d:[['09:00','18:00']] for d in ['mon','tue','wed','thu','fri','sat','sun']},'closed_dates':[]}
+          client={'id':'fixture-client','client_no':'DEMO-01','name':'架空依頼者 A','phone':'00000000000'}
+          prop={'id':'fixture-property','address':'架空市 見本町1番2','lot_number':'見本1番2','owner_name':'架空所有者 A'}
+          staff={'id':'fixture-staff','name':'架空調査士 A','role':'owner','active':True,'is_active':True}; staff2={'id':'fixture-staff2','name':'架空測量担当 B','role':'surveyor','active':True,'is_active':True}
+          case={'id':'fixture-case','case_no':'DEMO-C001','title':'境界確認・確定測量（架空）','case_type':'boundary_confirmation','status':'site_surveying','client':client,'property':prop,'assigned_staff_id':staff['id'],'assigned_staff':staff,'priority':'high','current_action':'現地調査の準備','next_action':'隣接者と境界立会いを調整','target_completion_date':(today+dt.timedelta(days=14)).isoformat(),'estimate_amount':100000,'public_progress_message':'現地調査の準備を進めています。','internal_notes':'架空メモ：図面の照合を確認'}
+          case2={**case,'id':'fixture-case2','case_no':'DEMO-C002','title':'建物表題登記（架空）','case_type':'building_title_registration','status':'document_research','assigned_staff_id':staff2['id'],'next_action':'資料を確認'}
+          app={'id':'fixture-app','case_id':case['id'],'case':case,'client':client,'property':prop,'staff':staff,'staff_id':staff['id'],'title':'境界立会い（架空）','appointment_type':'boundary_attendance','status':'scheduled','start_at':iso(0),'end_at':iso(0,11),'location':prop['address'],'field_report':None}
+          app2={**app,'id':'fixture-app2','case_id':case2['id'],'case':case2,'staff':staff2,'staff_id':staff2['id'],'title':'現地調査（架空）','appointment_type':'site_survey','start_at':iso(2,13),'end_at':iso(2,14)}
+          task={'id':'fixture-task','case_id':case['id'],'case':case,'title':'境界資料照合（架空）','due_at':iso(-1),'assigned_staff_id':staff['id'],'assigned_staff':staff,'priority':'high','status':'open'}
+          req={'id':'fixture-request','case_id':case['id'],'title':'地積測量図（架空）','description':'事務所が依頼した資料の見本','required':True,'due_date':(today+dt.timedelta(days=5)).isoformat(),'status':'requested','client_visible':True}
+          doc={'id':'fixture-doc','case_id':case['id'],'case':case,'title':'現況資料（架空）','original_filename':'fixture.pdf','file_size':2048,'review_status':'pending','created_at':iso(-1),'mime_type':'application/pdf'}
+          neighbor={'id':'fixture-neighbor','owner_name':'架空隣接者 A','related_lot_number':'見本1番3','phone':'','notes':'立会い候補日を確認','contact_status':'contacted','attendance_status':'scheduled','confirmation_status':'pending'}
+          comm={'id':'fixture-comm','title':'立会い調整（架空）','subject':'立会い調整（架空）','body':'候補日を確認','content':'候補日を確認','method':'phone','channel':'phone','status':'recorded','direction':'outbound','created_at':iso(-1),'staff_id':staff['id'],'staff':staff}
+          case_detail={'case':case,'client':client,'property':prop,'assigned_staff':staff,'document_requests':[req],'documents':[doc],'boundary_neighbors':[neighbor],'tasks':[task],'appointments':[app,app2],'communications':[comm],'photos':[],'field_reports':[],'status_history':[{'changed_at':iso(-2),'to_status':'site_surveying','public_message':'現地調査の準備中（架空）'}],'payments':[]}
+          summary={'member':client,'cases':[case,case2],'document_requests':[req],'appointments':[app,app2]}
+          dash={'office':office,'counts':{'open_cases':2,'today_appointments':1,'open_tasks':1,'overdue_tasks':1,'pending_documents':1,'pending_boundary_neighbors':1},'active_cases':[case,case2],'upcoming_appointments':[app,app2],'open_tasks':[task]}
+          # Exact, GET-only local fixture. No production API, credentials or real customer information.
+          fixtures={'/api/public/config':{'office':office,'staff':[staff,staff2]},'/api/admin/dashboard':dash,'/api/admin/staff':{'staff':[staff,staff2]},'/api/admin/cases':{'cases':[case,case2]},'/api/admin/cases/fixture-case':case_detail,'/api/admin/cases/fixture-case2':{**case_detail,'case':case2},'/api/admin/appointments':{'appointments':[app,app2]},'/api/admin/tasks':{'tasks':[task]},'/api/admin/documents':{'documents':[doc]},'/api/admin/clients/search':{'clients':[client]},'/api/admin/properties/search':{'properties':[prop]},'/api/staff/today':{'appointments':[app],'upcoming_appointments':[app2],'tasks':[task],'open_reports':[]},'/api/staff/case-context':case_detail,'/api/member/summary':summary,'/api/member/case':case_detail}
+          requests=[]; blocked=[]; errors=[]; images=[]; failed=[]; active='startup'; server_errors=[]
+          class H(BaseHTTPRequestHandler):
+              def log_message(self,*args): pass
+              def send(self,code,kind,body):
+                  self.send_response(code); self.send_header('Content-Type',kind); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
+              def do_GET(self):
+                  path=urlsplit(self.path).path; requests.append({'scope':active,'method':'GET','path':path})
+                  if path=='/config.js':
+                      conf={'systemName':'DPRO 土地家屋調査士 LINE','officeCode':'capture_fixture','apiBase':base.rstrip('/'),'liffId':'','demoLineUserId':'','defaultSlotMinutes':30,'maxUploadBytes':15728640,'allowedUploadTypes':['application/pdf','image/jpeg','image/png','image/webp'],'allowedFieldPhotoTypes':['image/jpeg','image/png','image/webp'],'version':'隔離撮影・模擬GET','releaseVersion':'隔離撮影・実API未接続','timezone':'Asia/Tokyo'}
+                      self.send(200,'application/javascript; charset=utf-8',('window.DPRO_CONFIG = Object.freeze('+json.dumps(conf,ensure_ascii=False)+');').encode()); return
+                  if path.startswith('/api/'):
+                      # Test-only local dummy credential; never query or bypass real authentication.
+                      if path.startswith(('/api/admin/','/api/staff/')) and self.headers.get('X-Admin-Key')!='CAPTURE-ONLY':
+                          self.send(401,'application/json',b'{"ok":false}'); return
+                      if path not in fixtures:
+                          server_errors.append({'scope':active,'path':path,'reason':'undefined fixture'}); self.send(404,'application/json',b'{"ok":false}'); return
+                      payload=fixtures[path]
+                      if path=='/api/admin/appointments':
+                          q=parse_qs(urlsplit(self.path).query); start=(q.get('from') or [''])[0][:10]; end=(q.get('to') or [''])[0][:10]
+                          payload={'appointments':[x for x in [app,app2] if (not start or x['start_at'][:10]>=start) and (not end or x['start_at'][:10]<end)]}
+                      self.send(200,'application/json; charset=utf-8',json.dumps({'ok':True,**payload},ensure_ascii=False).encode()); return
+                  f=path.lstrip('/')
+                  if f in allow and (root/f).is_file():
+                      kind=mimetypes.guess_type(f)[0] or 'application/octet-stream'; self.send(200,kind+'; charset=utf-8',(root/f).read_bytes());return
+                  if path!='/favicon.ico': server_errors.append({'scope':active,'path':path,'reason':'not allowlisted'})
+                  self.send(404,'text/plain',b'Not allowed')
+              def reject(self):
+                  blocked.append({'scope':active,'method':self.command,'origin':'local','path':urlsplit(self.path).path,'reason':'non-GET server denied'}); self.send(405,'text/plain',b'GET only')
+              do_POST=do_PUT=do_PATCH=do_DELETE=do_OPTIONS=do_HEAD=reject
+          srv=ThreadingHTTPServer(('127.0.0.1',0),H);base=f'http://127.0.0.1:{srv.server_port}/';threading.Thread(target=srv.serve_forever,daemon=True).start()
+
+          def route(r):
+              u=urlsplit(r.request.url); local=r.request.url.startswith(base)
+              if local and r.request.method=='GET': r.continue_(); return
+              blocked.append({'scope':active,'method':r.request.method,'origin':'local' if local else 'external','path':u.path,'host':u.hostname,'reason':'GET local only'});r.abort()
+
+          def capture(name,source,role,screen,wh,pages,operation,fn,mode='独立公開DEMO・元ソース・架空データ'):
+              global active
+              active=name; ctx=None; img=out/(name+'.png'); ec=len(errors); sc=len(server_errors); bc=len(blocked)
+              try:
+                  ctx=browser.new_context(viewport={'width':wh[0],'height':wh[1]},device_scale_factor=1,locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block',accept_downloads=False)
+                  ctx.route('**/*',route)
+                  ctx.on('page',lambda page:page.on('pageerror',lambda e:errors.append({'scope':name,'message':str(e)[:600]})))
+                  pg=ctx.new_page();pg.set_default_timeout(4000);pg.set_default_navigation_timeout(10000)
+                  fn(pg)
+                  pg.evaluate('document.fonts.ready');pg.wait_for_timeout(180)
+                  assert len(errors)==ec,'page exception'
+                  assert len(server_errors)==sc,'missing fixture/resource'
+                  bad=[x for x in blocked[bc:] if x['method']!='GET' or x.get('host')!='static.line-scdn.net']
+                  assert not bad,'unexpected blocked request'
+                  assert pg.locator('body').is_visible() and len(pg.locator('body').inner_text())>30
+                  assert pg.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'),'horizontal overflow'
+                  pg.screenshot(path=str(img),full_page=True,animations='disabled')
+                  raw=img.read_bytes(); w=int.from_bytes(raw[16:20],'big');h=int.from_bytes(raw[20:24],'big')
+                  images.append({'file':img.name,'sha256':sha(raw),'source':source,'source_sha256':source_hashes[source],'role':role,'screen':screen,'viewport':list(wh),'image_dimensions':[w,h],'captured_at':now(),'mode':mode,'operation':operation,'proposal_pages':pages,'blocked_requests':blocked[bc:]})
+                  print('CAPTURE',name,w,h,flush=True)
+              except Exception as e:
+                  img.unlink(missing_ok=True);failed.append({'name':name,'source':source,'role':role,'screen':screen,'proposal_pages':pages,'reason':str(e)[:700]}); print('NOT CAPTURED',name,str(e)[:250],flush=True)
+              finally:
+                  if ctx: ctx.close()
+
+          PC=(1440,1000);M=(390,844);PAD=(768,1024)
+          def demo(screen,mode=None,action=None):
+              def run(pg):
+                  pg.goto(base+'owner-demo.html?screen='+screen);pg.locator('#code').fill('1234');pg.locator('#login button').click();pg.locator('#app').wait_for(state='visible');assert pg.locator('#gate').is_hidden()
+                  if mode: pg.locator(f'[data-mode="{mode}"]').click(); assert pg.locator(f'[data-mode="{mode}"]').get_attribute('aria-pressed')=='true'
+                  if action=='signature': pg.locator('[data-sign]').first.click();assert '署名済み' in pg.locator('#view').inner_text()
+                  if action=='search': pg.locator('#search').fill('見本町1番2');assert '見本町1番2' in pg.locator('#results').inner_text()
+                  if action=='report': pg.locator('[name="summary"]').fill('架空の現地調査結果・境界資料を照合');pg.locator('[data-form="report"] button').click();assert '架空の現地調査結果' in pg.locator('#view').inner_text()
+                  if screen=='guide': assert pg.locator('dialog[open]').is_visible()
+                  else: assert pg.locator('#view .panel').count()>0
+                  pg.evaluate('window.scrollTo(0,0)')
+              return run
+          mock='本体元HTML/JS・ローカル架空GET応答・config.jsは撮影用設定応答・実認証未実施'
+          def owner(screen,tab=None,mode=None,open_modal=False):
+              def run(pg):
+                  pg.goto(base+'owner.html');pg.locator('#adminCodeInput').fill('CAPTURE-ONLY');pg.locator('#loginButton').click();pg.locator('#loginScreen').wait_for(state='hidden');pg.locator('#loading').wait_for(state='hidden');assert '架空' in pg.locator('#sideOfficeName').inner_text()
+                  if screen!='dashboard': pg.locator(f'[data-page="{screen}"]').click();pg.locator('#loading').wait_for(state='hidden')
+                  if tab:
+                      pg.locator('#caseTableBody tr.click-row').first.click();pg.locator('#caseDrawer').wait_for(state='visible');pg.locator(f'[data-detail-tab="{tab}"]').click();pg.locator(f'[data-detail-content="{tab}"].active').wait_for(state='visible')
+                  if mode: pg.locator(f'#r1Calendar [data-mode="{mode}"]').click();pg.locator('#loading').wait_for(state='hidden');assert pg.locator(f'#r1Calendar [data-mode="{mode}"]').get_attribute('aria-pressed')=='true'
+                  if screen=='search':
+                      pg.locator('#clientSearchInput').fill('架空依頼者');pg.locator('#clientSearchButton').click();pg.locator('#loading').wait_for(state='hidden');pg.wait_for_function("document.querySelector('#clientSearchResults').textContent.includes('架空依頼者')")
+                  if open_modal: pg.locator('#openAppointmentModal').click();pg.locator('#appointmentModal').wait_for(state='visible')
+                  assert pg.locator(f'[data-page-panel="{screen}"]').is_visible()
+              return run
+
+          def field(source,detail=False,report=False):
+              def run(pg):
+                  pg.goto(base+source);pg.locator('#adminCodeInput').fill('CAPTURE-ONLY');pg.locator('#loginButton').click();pg.locator('#loginScreen').wait_for(state='hidden');pg.locator('#loading').wait_for(state='hidden');assert '架空' in pg.locator('#officeName').inner_text()
+                  pg.locator('#appointmentList .appointment-card').first.wait_for(state='visible')
+                  if detail or report: pg.locator('#appointmentList .appointment-card .open-detail').first.click();pg.locator('#fieldDrawer').wait_for(state='visible');pg.locator('#loading').wait_for(state='hidden')
+                  if report: pg.locator('#reportButton').click();pg.locator('#reportModalTitle').wait_for(state='visible')
+              return run
+
+          def customer(step):
+              def run(pg):
+                  pg.goto(base+'index.html');pg.locator('#officeName').wait_for(state='visible');pg.wait_for_function("document.querySelector('#officeName').textContent.includes('架空')")
+                  pg.locator('[data-step="1"]').wait_for(state='visible')
+                  if step>=2:
+                      pg.locator('.choice').first.click();pg.locator('#consultationSummary').fill('架空の境界確認について相談');pg.locator('[data-next="2"]').click();pg.locator('[data-step="2"]').wait_for(state='visible')
+                  if step>=3:
+                      pg.locator('#name').fill('架空依頼者 A');pg.locator('#phone').fill('00000000000');pg.locator('[data-next="3"]').click();pg.locator('[data-step="3"]').wait_for(state='visible')
+                  if step>=4:
+                      for k,v in {'prefecture':'架空県','city':'架空市','propertyAddress':'見本町1番2','lotNumber':'見本1番2'}.items():pg.locator('#'+k).fill(v)
+                      pg.locator('#privacyConsent').check();pg.locator('[data-next="4"]').click();pg.locator('[data-step="4"]').wait_for(state='visible')
+                  pg.evaluate('window.scrollTo(0,0)')
+              return run
+
+          def member(tab=None,upload=False):
+              def run(pg):
+                  pg.goto(base+('upload.html' if upload else 'member.html'))
+                  pg.locator('#name' if upload else '#loginName').fill('架空依頼者 A');pg.locator('#phone' if upload else '#loginPhone').fill('00000000000');pg.locator('#loginButton').click();pg.locator('#loginPanel').wait_for(state='hidden')
+                  if upload: pg.locator('#uploadPanel').wait_for(state='visible');assert '地積測量図' in pg.locator('#requestSelect').inner_text()
+                  else:
+                      pg.locator('#dashboard').wait_for(state='visible');assert '架空' in pg.locator('#memberName').inner_text()
+                      if tab: pg.locator('#caseList .case-card').first.click();pg.locator('#caseDetailPanel').wait_for(state='visible');pg.locator(f'[data-tab="{tab}"]').click();assert 'active' in (pg.locator(f'[data-tab="{tab}"]').get_attribute('class') or '')
+              return run
+
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch() # no special security-disabling flags; isolated namespace below
+              for screen,role,pages in [('dashboard','管理者PC',[9,31]),('reception','事務所受付',[6,10]),('cases','管理者PC',[11,12]),('boundary','管理者PC',[15]),('documents','管理者PC',[16,17]),('tasks','管理者PC',[18]),('search','管理者PC',[19]),('communications','管理者PC',[20]),('field','現場操作DEMO',[21,23,24,25]),('member','お客様操作DEMO',[26,27,28]),('settings','管理者PC',[29]),('system','DEMO安全確認',[30]),('guide','操作サポート',[34,35])]:
+                  capture('demo-'+screen,'owner-demo.html',role,screen,PC,pages,'公開DEMOコード1234で画面表示',demo(screen))
+              for mode in ['month','week','day']:
+                  capture('demo-calendar-'+mode,'owner-demo.html','管理者PC','calendar '+mode,PC,[13,14],'日週月切替',demo('calendar',mode))
+              for screen,wh,pages in [('dashboard',M,[9]),('calendar',M,[13]),('field',M,[21,23,24]),('field',PAD,[22]),('member',M,[26,28]),('reception',M,[6])]:
+                  capture(f'demo-{screen}-{wh[0]}','owner-demo.html','独立DEMO・端末幅比較',screen,wh,pages,'画面表示',demo(screen))
+              for screen,action,pages in [('boundary','signature',[15]),('search','search',[19]),('field','report',[24])]:
+                  capture('demo-'+screen+'-'+action,'owner-demo.html','独立DEMO',screen,PC,pages,'閉じたメモリ内の架空操作 '+action,demo(screen,action=action))
+              for screen,pages in [('dashboard',[9]),('reception',[10]),('cases',[11]),('tasks',[18]),('documents',[17]),('search',[19]),('settings',[29]),('system',[30])]:
+                  capture('owner-'+screen,'owner.html','事務所PC',screen,PC,pages,'架空GETのみ・画面表示',owner(screen),mock)
+              for tab,pages in [('overview',[12]),('boundary',[15]),('documents',[16,17]),('tasks',[18]),('appointments',[14]),('communications',[20])]:
+                  capture('owner-detail-'+tab,'owner.html','事務所PC','案件詳細 '+tab,PC,pages,'架空案件詳細タブ表示',owner('cases',tab=tab),mock)
+              for mode in ['month','week','day']:
+                  capture('owner-calendar-'+mode,'owner.html','事務所PC','schedule '+mode,PC,[13,14],'日週月切替',owner('schedule',mode=mode),mock)
+              capture('owner-appointment-form','owner.html','事務所PC','予定追加',PC,[14],'フォーム開く・送信なし',owner('schedule',open_modal=True),mock)
+              for source,role,wh,pp in [('staff.html','現場スタッフ',M,[21,23,24,25]),('owner-ipad.html','現場共有iPad',PAD,[22,23,24,25])]:
+                  for label,detail,report in [('schedule',False,False),('detail',True,False),('report',True,True)]:
+                      capture(source.split('.')[0]+'-'+label,source,role,label,wh,pp,'表示・詳細または報告フォームを開くのみ',field(source,detail,report),mock)
+              for step in range(1,5):
+                  capture(f'customer-step-{step}','index.html','相談者スマホ',f'相談受付 {step}',M,([6] if step==1 else [7] if step==2 else [7,8] if step==3 else [8]),'架空入力・確認まで、送信なし',customer(step),mock)
+              for tab,pages in [(None,[26]),('progress',[26]),('documents',[27]),('appointments',[28]),('payments',[28]),('contact',[28])]:
+                  capture('member-'+(tab or 'list'),'member.html','お客様スマホ',tab or '案件一覧',M,pages,'架空GET、タブ閲覧のみ',member(tab),mock)
+              capture('upload-form','upload.html','お客様スマホ','資料提出',M,[27],'提出対象表示のみ、実ファイル選択・送信なし',member(upload=True),mock)
+              browser.close()
+          srv.shutdown()
+          report={'fixed_main_sha':a.main,'branch_sha':a.branch_sha,'run_id':a.run,'job_name':a.job,'branch':a.branch,'captured_at':now(),'source_hashes':source_hashes,'source_files_unchanged':all(sha((root/f).read_bytes())==h for f,h in source_hashes.items()),'images':images,'failed':failed,'page_errors':errors,'blocked':blocked,'local_requests':requests,'server_errors':server_errors,'fixture_config':'Original HTML/JS files untouched; /config.js response is local fixture; GET only; no actual login/API/LINE/credentials.','network_isolation':'GitHub runner network namespace, loopback only; Playwright local GET route; service workers blocked; external GET SDK may be denied.','not_tested':'actual production authentication/authorization, API, LINE, storage, uploads, GPS, payment, external public deployment; no system-check real execution.'}
+          (out/'capture-manifest.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print('SUMMARY',len(images),'captured',len(failed),'not captured',len(errors),'page errors',len(blocked),'blocked',flush=True)
+          # Artifact still collected on incomplete tests; never mark partial as full success.
+          assert report['source_files_unchanged']
+          assert not [x for x in blocked if x['method']!='GET'],'non-GET attempted (blocked)'
+          assert not failed and not errors and not server_errors,'Capture incomplete: inspect manifest and valid subset; no full PASS'
+          PY_CAPTURE
+          "$RUNNER_TEMP/chosashi-capture-venv/bin/python" -m py_compile "$RUNNER_TEMP/chosashi-capture.py"
+          # Do not run capture if network isolation cannot be established.
+          sudo unshare --net -- bash -euc '
+            ip link set lo up
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            test "$(ls /sys/class/net | wc -l)" -eq 1
+            exec runuser -u "$1" -- env -i HOME="$2" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 "$3" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "${11}"
+          ' _ "$(id -un)" "$HOME" "$RUNNER_TEMP/chosashi-capture-venv/bin/python" "$RUNNER_TEMP/chosashi-capture.py" "$GITHUB_WORKSPACE/source" "$RUNNER_TEMP/chosashi-capture-evidence" 0d2220d55b0df79031c19f6a408f89c03552d0b1 "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$GITHUB_JOB"
+          test "$(git -C source rev-parse HEAD)" = 0d2220d55b0df79031c19f6a408f89c03552d0b1
+          git -C source diff --exit-code
+      - name: Upload capture evidence (after namespace exited)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chosashi-proposal-capture-${{ github.sha }}
+          path: ${{ runner.temp }}/chosashi-capture-evidence/
+          if-no-files-found: warn
+          retention-days: 14
